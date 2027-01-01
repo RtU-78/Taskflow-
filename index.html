@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#25272b">
+<title>TaskFlow</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#25272b;color:#eceef0;font:16px/1.4 'Source Serif 4',Georgia,serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);color-scheme:dark}
+header{padding:14px 16px 8px}
+h1{margin:0;font-size:1.8rem}
+#points{display:flex;gap:8px;margin-top:8px}
+#points button{width:44px;height:44px;padding:10px;background:#3a3d43;color:#b9bdc3;display:grid;place-items:center}
+#points button.on{background:#ff8a1f;color:#25272b}
+#points svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#pages{flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
+section{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;padding:8px 16px 32px}
+input,select{width:100%;min-width:0;font:inherit;padding:10px;border:1px solid #62666d;border-radius:8px;background:#303338;color:#eceef0}
+button{font:inherit;border:0;border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer;background:#ff8a1f;color:#25272b;font-weight:600}
+form{display:grid;gap:8px;margin-bottom:16px}
+label.champ{font-size:.85rem;color:#b9bdc3}
+.carte{background:#d9dcdf;color:#25272b;border-radius:10px;padding:6px 10px;margin-bottom:8px}
+.ligne{display:flex;align-items:center;gap:10px;min-height:44px}
+.ligne span{flex:1;overflow-wrap:anywhere}
+.ligne small{display:block;color:#50545b}
+.carte input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:#c75f00}
+.carte input:not([type=checkbox]){background:#fff;color:#25272b}
+.carte button{background:none;color:#25272b;padding:0 8px}
+.carte .plus{background:#ff8a1f}
+.urgent{border-left:6px solid #ff8a1f}
+.fait span{text-decoration:line-through}
+h2{font-size:1.05rem;color:#ff8a1f;margin:18px 0 8px}
+details summary{color:#ff8a1f;padding:10px 0;font-weight:600}
+header{position:relative}
+#theme{position:absolute;right:16px;top:14px;background:none;color:inherit;border:1px solid #ff8a1f}
+#progres{margin:4px 0 8px}
+#progres progress{width:100%;height:12px;accent-color:#ff8a1f}
+:root.clair body{background:#fbf5e6;color:#2b2720;color-scheme:light}
+:root.clair input,:root.clair select{background:#fffdf7;color:#2b2720;border-color:#b5a784}
+:root.clair #points button{background:#efe3c4;color:#5c523f}
+:root.clair #points button.on{background:#ff8a1f;color:#25272b}
+:root.clair .carte{background:#f3e8cc}
+:root.clair label.champ{color:#5c523f}
+:root.clair h2,:root.clair details summary{color:#8a4200}
+</style></head><body>
+<header><h1 id="titre">Calendrier</h1><button id="theme" type="button"></button><nav id="points"></nav></header>
+<main id="pages">
+<section><div id="progres"></div><div id="jour"></div>
+<details><summary>Nouvel événement</summary>
+<form id="fe">
+<input name="titre" placeholder="Titre" required>
+<label class="champ">Date<input name="date" type="date" required></label>
+<label class="champ">Début<input name="debut" type="time" required></label>
+<label class="champ">Fin<input name="fin" type="time" required></label>
+<input name="lieu" placeholder="Lieu (facultatif)">
+<label class="champ">Rappel<select name="rappel"><option value="10">10 minutes avant</option><option value="60" selected>1 heure avant</option><option value="1440">1 jour avant</option></select></label>
+<button>Créer et ajouter au calendrier</button>
+</form></details>
+<div id="avenir"></div>
+<h2>Mes données</h2>
+<button id="sauver">Sauvegarder</button>
+<p><label class="champ">Restaurer une sauvegarde<input id="restaurer" type="file" accept=".json,application/json"></label></p>
+</section>
+<section><form id="fd">
+<input name="matiere" placeholder="Matière" required>
+<input name="titre" placeholder="Devoir à faire" required>
+<label class="champ">À rendre le<input name="date" type="date" required></label>
+<button>Ajouter le devoir</button></form><div id="devoirs"></div></section>
+<section><form id="fp"><input name="titre" placeholder="Nom du projet" required><button>Ajouter le projet</button></form><div id="projets"></div></section>
+<section><form id="fq"><input name="titre" placeholder="Petite tâche" required><button>Ajouter la tâche</button></form><div id="quotidien"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),noms=['Calendrier','Devoirs','Travail perso','Quotidien'];
+let D={devoirs:[],projets:[],quotidien:[],evenements:[]};
+try{D={...D,...JSON.parse(localStorage.getItem('taskflow'))}}catch(e){}
+const h=(tag,props,...enfants)=>{const e=Object.assign(document.createElement(tag),props);e.append(...enfants);return e};
+const iso=(j=0)=>{const d=new Date();d.setDate(d.getDate()+j);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const fr=d=>new Date(d+'T12:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+function maj(){try{localStorage.setItem('taskflow',JSON.stringify(D))}catch(e){alert('Enregistrement impossible sur ce navigateur.')}afficher()}
+function fichier(nom,texte,type){const a=h('a',{href:URL.createObjectURL(new Blob([texte],{type})),download:nom});document.body.append(a);a.click();a.remove()}
+function calendrier(titre,debut,fin,rappel,lieu=''){
+  const c=s=>s.replace(/[-:]/g,'');
+  let dates;
+  if(fin)dates=c(debut)+'00/'+c(fin)+'00';
+  else{const d=new Date(debut+'T12:00Z');d.setUTCDate(d.getUTCDate()+1);dates=c(debut)+'/'+c(d.toISOString().slice(0,10))}
+  const url='https://calendar.google.com/calendar/render?'+new URLSearchParams({action:'TEMPLATE',text:titre,dates,location:lieu});
+  const a=h('a',{href:url,target:'_blank',rel:'noopener'});document.body.append(a);a.click();a.remove();
+}
+function ligne(texte,detail,o={}){
+  const l=h('div',{className:'ligne'+(o.fait?' fait':'')});
+  if(o.cocher)l.append(h('input',{type:'checkbox',checked:!!o.fait,ariaLabel:texte,onchange:o.cocher}));
+  l.append(h('span',{},texte,h('small',{},detail||'')));
+  if(o.imp)l.append(h('select',{ariaLabel:'Importance de '+texte,style:'width:auto;padding:6px 0;border:0;background:transparent;font-weight:600;color:'+['#25272b','#8a4200','#a31c14'][o.imp.importance||0],onchange:v=>{o.imp.importance=+v.target.value;maj()}},...['Normale','Importante','Urgente'].map((n,i)=>h('option',{value:i,selected:i===(o.imp.importance||0)},n))));
+  if(o.cal)l.append(h('button',{textContent:'📅',ariaLabel:'Ajouter au calendrier',onclick:o.cal}));
+  if(o.suppr)l.append(h('button',{textContent:'×',ariaLabel:'Supprimer '+texte,onclick:()=>{if(confirm('Supprimer « '+texte+' » ?')){o.suppr();maj()}}}));
+  return l;
+}
+const carte=(contenu,urgent)=>h('div',{className:'carte'+(urgent?' urgent':'')},contenu);
+const coche=t=>()=>{t.fait=!t.fait;maj()};
+const oter=(liste,t)=>()=>liste.splice(liste.indexOf(t),1);
+const devoir=t=>carte(ligne(t.titre,t.matiere+', '+(t.date<iso()&&!t.fait?'en retard : ':'pour le ')+fr(t.date),{fait:t.fait,cocher:coche(t),imp:t,suppr:oter(D.devoirs,t),cal:()=>calendrier(t.matiere+' : '+t.titre,t.date,'',360)}),!t.fait&&t.date<=iso(2));
+const petite=(t,imp)=>carte(ligne(t.titre,'',{imp:imp?t:null,fait:t.fait,cocher:coche(t),suppr:oter(D.quotidien,t)}));
+const evenement=e=>carte(ligne(e.titre,fr(e.date)+', '+e.debut+' à '+e.fin+(e.lieu?', '+e.lieu:'')+' · Rappel : '+({10:'10 minutes',60:'1 heure',1440:'1 jour'})[e.rappel]+' avant',{suppr:oter(D.evenements,e),cal:()=>calendrier(e.titre,e.date+'T'+e.debut,e.date+'T'+e.fin,e.rappel,e.lieu)}));
+function bloc(id,titre,elements,vide){$(id).replaceChildren(...(titre?[h('h2',{},titre)]:[]),...(elements.length?elements:vide?[h('p',{},vide)]:[]))}
+function afficher(){
+  const parDate=(a,b)=>(a.date+(a.debut||'')).localeCompare(b.date+(b.debut||''));
+  D.devoirs.sort(parDate);D.evenements.sort(parDate);
+  const urgents=D.devoirs.filter(t=>!t.fait&&t.date<=iso(2));
+  const jour=[...D.evenements.filter(e=>e.date===iso()).map(evenement),...urgents.map(devoir)];
+  D.projets.forEach(p=>{const s=p.etapes.find(e=>!e.fait);if(s)jour.push(carte(ligne(s.titre,'Projet : '+p.titre,{cocher:coche(s),imp:s})))});
+  jour.push(...D.quotidien.filter(t=>!t.fait).map(t=>petite(t,true)));
+  const toutes=[...D.devoirs,...D.projets.flatMap(p=>p.etapes),...D.quotidien],faites=toutes.filter(t=>t.fait).length;
+  $('progres').replaceChildren(h('h2',{},'Progression'),h('div',{},toutes.length?faites+' sur '+toutes.length+' tâches terminées':'Aucune tâche pour le moment.'),h('progress',{max:toutes.length||1,value:faites,ariaLabel:'Progression'}));
+  bloc('jour','À faire maintenant',jour,'Rien d’urgent pour le moment.');
+  bloc('avenir','Événements à venir',D.evenements.filter(e=>e.date>iso()).map(evenement),'Aucun événement prévu.');
+  bloc('devoirs','',D.devoirs.map(devoir),'Aucun devoir noté.');
+  bloc('quotidien','',D.quotidien.map(t=>petite(t)),'Aucune petite tâche.');
+  bloc('projets','',D.projets.map(p=>{
+    const saisie=h('input',{placeholder:'Nouvelle étape',required:true});
+    return carte(h('div',{},ligne(h('b',{},p.titre).textContent,p.etapes.filter(e=>e.fait).length+' sur '+p.etapes.length+' étapes faites',{suppr:oter(D.projets,p)}),
+      ...p.etapes.map(e=>ligne(e.titre,'',{fait:e.fait,cocher:coche(e),suppr:oter(p.etapes,e)})),
+      h('form',{onsubmit:v=>{v.preventDefault();p.etapes.push({titre:saisie.value});maj()}},saisie,h('button',{className:'plus'},'Ajouter l’étape'))));
+  }),'Créez un projet, puis découpez-le en étapes.');
+}
+const saisir=(id,suite)=>$(id).onsubmit=v=>{v.preventDefault();const f=v.target;if(suite(Object.fromEntries(new FormData(f)))!==false){f.reset();maj()}};
+saisir('fd',t=>{D.devoirs.push(t)});
+saisir('fp',t=>{D.projets.push({...t,etapes:[]})});
+saisir('fq',t=>{D.quotidien.push(t)});
+saisir('fe',e=>{if(e.fin<=e.debut){alert('La fin doit être après le début.');return false}D.evenements.push(e);calendrier(e.titre,e.date+'T'+e.debut,e.date+'T'+e.fin,e.rappel,e.lieu)});
+$('sauver').onclick=()=>fichier('taskflow-sauvegarde-'+iso()+'.json',JSON.stringify(D),'application/json');
+$('restaurer').onchange=async v=>{try{const n=JSON.parse(await v.target.files[0].text());if(!['devoirs','projets','quotidien','evenements'].every(k=>Array.isArray(n[k])))throw 0;if(confirm('Remplacer vos tâches actuelles par cette sauvegarde ?')){D=n;maj()}}catch(e){alert('Ce fichier n’est pas une sauvegarde TaskFlow.')}v.target.value=''};
+const pages=$('pages'),aller=i=>pages.scrollTo({left:i*pages.clientWidth,behavior:'smooth'});
+const icones=[
+'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+'<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M3 7h4M3 12h4M3 17h4"/>',
+'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+'<path d="M4 12l5 5L20 6"/>'];
+noms.forEach((n,i)=>$('points').append(h('button',{ariaLabel:n,title:n,className:i?'':'on',onclick:()=>aller(i),innerHTML:'<svg viewBox="0 0 24 24" aria-hidden="true">'+icones[i]+'</svg>'})));
+pages.onscroll=()=>{const i=Math.round(pages.scrollLeft/pages.clientWidth);$('titre').textContent=noms[i];[...$('points').children].forEach((b,j)=>b.className=i===j?'on':'')};
+document.onvisibilitychange=()=>{if(!document.hidden)afficher()};
+afficher();
+const theme=clair=>{document.documentElement.classList.toggle('clair',clair);$('theme').textContent=clair?'🌙 Sombre':'☀️ Clair';document.querySelector('meta[name=theme-color]').content=clair?'#fbf5e6':'#25272b'};
+let clair=false;try{clair=localStorage.getItem('taskflow-theme')==='clair'}catch(e){}
+theme(clair);
+$('theme').onclick=()=>{clair=!clair;theme(clair);try{localStorage.setItem('taskflow-theme',clair?'clair':'sombre')}catch(e){}};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
